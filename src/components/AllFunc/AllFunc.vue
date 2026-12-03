@@ -1,7 +1,10 @@
 <template>
   <!-- 功能区 -->
   <div
-    :class="status.mainBoxBig ? 'main-box big' : 'main-box'"
+    :class="[
+      'main-box',
+      { big: status.mainBoxBig, 'box-compact': status.siteStatus === 'box' && !status.mainBoxBig },
+    ]"
     @click.stop
     @contextmenu.stop="
       (e) => {
@@ -121,8 +124,24 @@ const status = statusStore();
       }
     }
   }
+  &.box-compact {
+    height: auto;
+    max-height: 64vh;
+    :deep(.all-box) {
+      height: auto;
+      .n-tab-pane {
+        .scrollbar {
+          max-height: calc(64vh - 120px);
+        }
+        .not-shortcut {
+          min-height: 220px;
+        }
+      }
+    }
+  }
   &.big {
     height: 80%;
+    max-height: 80vh;
     margin-top: 0 !important;
     :deep(.scrollbar) {
       max-height: calc(80vh - 84px);

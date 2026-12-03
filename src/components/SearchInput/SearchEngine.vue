@@ -42,7 +42,7 @@
             <n-input
               clearable
               v-model:value="customEngineValue.url"
-              placeholder="请输入自定义搜索引擎地址"
+              placeholder="如 https://example.com/search?q={query}（也支持直接以参数结尾）"
             />
           </n-form-item>
         </n-form>
@@ -134,7 +134,7 @@ const setCustomEngine = () => {
 <style lang="scss" scoped>
 .engine-choose {
   position: absolute;
-  top: -10px;
+  top: -2px;
   left: 0;
   width: 100%;
   color: var(--main-text-color);

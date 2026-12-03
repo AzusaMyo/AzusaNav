@@ -13,11 +13,7 @@
       v-if="status.siteStatus === 'focus'"
       class="mask"
       @click="closeSearchInput(false)"
-      @contextmenu.stop="
-        (event) => {
-          event.preventDefault();
-        }
-      "
+      @contextmenu.stop.prevent
     />
     <!-- 主搜索框 -->
     <div class="all" ref="searchAllRef" @animationend="inputAnimationEnd">
@@ -29,14 +25,18 @@
         @click="changeEngine"
       >
         <Transition name="fade" mode="out-in">
-          <SvgIcon
-            :iconName="`icon-${
-              set.searchEngine !== 'custom' ? defaultEngine[set.searchEngine]?.icon : 'custom'
-            }`"
-            :key="set.searchEngine"
-          />
+          <SvgIcon :iconName="`icon-${activeEngineIcon}`" :key="activeEngineIcon" />
         </Transition>
       </button>
+      <Transition name="fade">
+        <span
+          v-if="matchedPrefix"
+          class="prefix-tag"
+          :title="`已通过前缀 '${matchedPrefix.prefix} ' 临时切换至 ${matchedPrefix.name}`"
+        >
+          {{ matchedPrefix.name }}
+        </span>
+      </Transition>
       <input
         class="input"
         id="main-input"
@@ -45,12 +45,25 @@
         aria-label="搜索内容"
         title="请输入搜索内容"
         autocomplete="off"
+        spellcheck="false"
         :placeholder="inputTip"
         v-model="status.searchInputValue"
         @focus="status.setSiteStatus('focus')"
         @click.stop="status.setEngineChangeStatus(false)"
         @keydown.stop="pressKeyboard"
       />
+      <Transition name="fade">
+        <button
+          v-if="status.searchInputValue"
+          type="button"
+          class="clear-btn"
+          title="清空输入"
+          aria-label="清空输入"
+          @click="clearInput"
+        >
+          <SvgIcon iconName="icon-close" />
+        </button>
+      </Transition>
       <button
         type="button"
         class="go"
@@ -64,12 +77,18 @@
     <!-- 搜索引擎切换 -->
     <SearchEngine />
     <!-- 搜索建议 -->
-    <Suggestions ref="suggestionsRef" :keyWord="status.searchInputValue" @toSearch="toSearch" />
+    <Suggestions
+      ref="suggestionsRef"
+      :keyWord="effectiveKeyword"
+      :activeEngine="effectiveEngine"
+      :prefix="matchedPrefix ? `${matchedPrefix.prefix} ` : ''"
+      @toSearch="toSearch"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { statusStore, setStore } from "@/stores";
 import SearchEngine from "@/components/SearchInput/SearchEngine.vue";
 import Suggestions from "@/components/SearchInput/Suggestions.vue";
@@ -81,12 +100,53 @@ const status = statusStore();
 // 搜索框配置
 const inputTip = import.meta.env.VITE_INPUT_TIP ?? "想要搜点什么";
 
+// 构建前缀 -> 引擎 key 映射表
+const prefixEngineMap = {};
+Object.entries(defaultEngine).forEach(([key, cfg]) => {
+  (cfg.prefixes || []).forEach((p) => {
+    prefixEngineMap[p.toLowerCase()] = key;
+  });
+});
+
+// 解析前缀（如 "gh vite" / "bi 樱花"）
+const parseEnginePrefix = (raw) => {
+  if (!raw) return null;
+  const match = raw.match(/^\s*([a-zA-Z0-9]+)\s+(.*)$/);
+  if (!match) return null;
+  const prefix = match[1].toLowerCase();
+  const engineKey = prefixEngineMap[prefix];
+  if (!engineKey) return null;
+  return {
+    prefix,
+    engineKey,
+    name: defaultEngine[engineKey].name,
+    icon: defaultEngine[engineKey].icon,
+    query: match[2],
+  };
+};
+
+const matchedPrefix = computed(() => parseEnginePrefix(status.searchInputValue));
+const effectiveEngine = computed(() => matchedPrefix.value?.engineKey || set.searchEngine);
+const effectiveKeyword = computed(() =>
+  matchedPrefix.value ? matchedPrefix.value.query : status.searchInputValue,
+);
+const activeEngineIcon = computed(() => {
+  if (matchedPrefix.value) return matchedPrefix.value.icon;
+  return set.searchEngine !== "custom"
+    ? defaultEngine[set.searchEngine]?.icon || "search"
+    : "custom";
+});
+
 // 搜索框数据
 const searchAllRef = ref(null);
 const searchInputRef = ref(null);
-
-// 搜索建议子组件
 const suggestionsRef = ref(null);
+
+// 清空输入并保持聚焦
+const clearInput = () => {
+  status.setSearchInputValue("");
+  searchInputRef.value?.focus();
+};
 
 // 关闭搜索框
 const closeSearchInput = (check = false) => {
@@ -102,7 +162,11 @@ const closeSearchInput = (check = false) => {
 
 // 前往搜索
 const toSearch = (val, type = 1) => {
-  const searchValue = val?.trim();
+  const rawInput = val?.trim();
+  const parsed = type === 1 ? parseEnginePrefix(rawInput) : null;
+  const targetEngine = parsed ? parsed.engineKey : effectiveEngine.value;
+  const searchValue = parsed ? parsed.query.trim() : rawInput;
+
   const jumpLink = (url) => {
     if (set.urlJumpType === "href") {
       window.location.href = url;
@@ -110,19 +174,26 @@ const toSearch = (val, type = 1) => {
       window.open(url, "_blank", "noopener,noreferrer");
     }
   };
+
   if (searchValue) {
     const searchFormat = encodeURIComponent(searchValue);
     switch (type) {
+      // 默认搜索
       case 1:
-        if (set.searchEngine !== "custom") {
-          const engine = defaultEngine[set.searchEngine];
+        if (targetEngine !== "custom") {
+          const engine = defaultEngine[targetEngine];
           jumpLink(engine?.url + searchFormat);
         } else {
-          jumpLink(set.customEngineUrl + searchFormat);
+          const tpl = set.customEngineUrl || "";
+          const finalUrl = tpl.includes("{query}")
+            ? tpl.replace(/\{query\}/g, searchFormat)
+            : tpl + searchFormat;
+          jumpLink(finalUrl);
         }
         break;
+      // 快捷翻译
       case 2: {
-        const hasTranslation = defaultEngine[set.searchEngine]?.translation;
+        const hasTranslation = defaultEngine[targetEngine]?.translation;
         jumpLink(
           hasTranslation
             ? hasTranslation + searchFormat
@@ -130,9 +201,11 @@ const toSearch = (val, type = 1) => {
         );
         break;
       }
+      // 电子邮件
       case 3:
         window.location.href = `mailto:${searchValue}`;
         break;
+      // 直接访问
       case 4: {
         const urlRegex = /^(https?:\/\/)/i;
         const url = urlRegex.test(searchValue) ? searchValue : `https://${searchValue}`;
@@ -152,6 +225,7 @@ const toSearch = (val, type = 1) => {
   }
 };
 
+// 搜索框动画结束
 const inputAnimationEnd = () => {
   if (set.autoFocus) {
     status.setSiteStatus("focus");
@@ -159,6 +233,7 @@ const inputAnimationEnd = () => {
   }
 };
 
+// 键盘事件
 const pressKeyboard = (event) => {
   if (event.isComposing) return;
   if (event.key === "Escape") {
@@ -184,6 +259,7 @@ const changeEngine = () => {
   max-width: 680px;
   width: calc(100% - 60px);
   transition: width 0.35s linear;
+  z-index: 2;
   .mask {
     position: fixed;
     top: 0;
@@ -202,7 +278,7 @@ const changeEngine = () => {
     border-radius: var(--r-pill);
     color: var(--main-text-color);
     background-color: var(--main-background-color);
-    backdrop-filter: blur(20px) saturate(1.4);
+    backdrop-filter: blur(22px) saturate(1.4);
     border: 1px solid var(--main-border-color);
     box-shadow: var(--main-box-shadow);
     opacity: 1;
@@ -213,11 +289,23 @@ const changeEngine = () => {
       box-shadow 0.3s,
       opacity 0.5s;
     z-index: 1;
+    .prefix-tag {
+      flex-shrink: 0;
+      margin-right: 8px;
+      padding: 2px 10px;
+      border-radius: var(--r-pill);
+      font-size: 12px;
+      font-weight: 600;
+      color: #ffffff;
+      background: linear-gradient(135deg, var(--sakura-400), var(--sakura-500));
+      box-shadow: 0 2px 8px rgba(240, 98, 146, 0.3);
+    }
     .input {
       display: flex;
       justify-content: center;
       height: 100%;
       width: 100%;
+      min-width: 0;
       padding: 0;
       margin: 0;
       border: none;
@@ -228,9 +316,30 @@ const changeEngine = () => {
       &::placeholder {
         width: 100%;
         text-align: center;
-        color: var(--main-text-color);
+        color: var(--main-text-soft-color);
         letter-spacing: 2px;
         transition: opacity 0.3s;
+      }
+    }
+    .clear-btn {
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: var(--main-text-soft-color);
+      font-size: 14px;
+      transition:
+        background-color 0.2s,
+        color 0.2s;
+      &:hover {
+        background-color: var(--main-background-hover-color);
+        color: var(--main-text-hover-color);
       }
     }
     .engine,
@@ -239,8 +348,9 @@ const changeEngine = () => {
       display: flex;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
       height: 100%;
-      width: 56px;
+      width: 54px;
       font-size: 20px;
       color: inherit;
       background: none;
@@ -270,7 +380,7 @@ const changeEngine = () => {
       }
       .input {
         &::placeholder {
-          opacity: 0.6;
+          opacity: 0.7;
         }
       }
       &.focus {

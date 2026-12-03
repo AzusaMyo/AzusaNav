@@ -18,6 +18,7 @@
       >
         <WeatherTime />
         <SearchInp @contextmenu.stop />
+        <HomeShortcuts @contextmenu.stop />
         <AllFunc @contextmenu.stop />
         <Footer />
 
@@ -66,6 +67,30 @@
             @click.stop
           >
             <button
+              v-if="isRandomWallpaper"
+              type="button"
+              class="fab-btn"
+              title="换一张壁纸"
+              aria-label="换一张壁纸"
+              @click="refreshWallpaper"
+            >
+              <svg
+                class="i-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <polyline points="23 4 23 10 17 10" />
+                <polyline points="1 20 1 14 7 14" />
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+              </svg>
+              <span class="fab-label">换壁纸</span>
+            </button>
+            <button
               type="button"
               class="fab-btn"
               title="主菜单 (右键 / 空格)"
@@ -100,7 +125,7 @@
 </template>
 
 <script setup>
-import { onMounted, onBeforeUnmount, nextTick, watch, ref } from "vue";
+import { computed, onMounted, onBeforeUnmount, nextTick, watch, ref } from "vue";
 import { statusStore, setStore } from "@/stores";
 import { getGreeting } from "@/utils/timeTools";
 import Provider from "@/components/Provider.vue";
@@ -108,12 +133,19 @@ import Cover from "@/components/Cover.vue";
 import SakuraFall from "@/components/SakuraFall.vue";
 import WeatherTime from "@/components/WeatherTime.vue";
 import SearchInp from "@/components/SearchInput/SearchInp.vue";
+import HomeShortcuts from "@/components/HomeShortcuts.vue";
 import AllFunc from "@/components/AllFunc/AllFunc.vue";
 import Footer from "@/components/Footer.vue";
 
 const set = setStore();
 const status = statusStore();
 const mainClickable = ref(false);
+
+const isRandomWallpaper = computed(() => [0, 2, 3, 6].includes(set.backgroundType));
+
+const refreshWallpaper = () => {
+  status.triggerBgRefresh();
+};
 
 // 获取配置
 const welcomeText = import.meta.env.VITE_WELCOME_TEXT ?? "欢迎访问本站";
@@ -148,6 +180,7 @@ const isInteractiveTarget = (target) => {
 // 全局键盘事件（main 内部）
 const mainPressKeyboard = (event) => {
   if (event.isComposing || isInteractiveTarget(event.target)) return;
+  // 回车：聚焦搜索框
   if (event.key === "Enter") {
     const mainInput = document.getElementById("main-input");
     status.setSiteStatus("focus");
@@ -162,6 +195,7 @@ const handleGlobalKeydown = (event) => {
   const tag = (target?.tagName || "").toLowerCase();
   const isTyping = tag === "input" || tag === "textarea" || Boolean(target?.isContentEditable);
 
+  // Esc —— 一律回到首页
   if (event.key === "Escape") {
     if (status.engineChangeStatus) {
       status.setEngineChangeStatus(false);
@@ -174,18 +208,21 @@ const handleGlobalKeydown = (event) => {
     return;
   }
 
+  // Ctrl + , —— 打开设置
   if (event.ctrlKey && event.key === ",") {
     event.preventDefault();
     status.setSiteStatus(status.siteStatus === "set" ? "normal" : "set");
     return;
   }
 
+  // Ctrl + B —— 打开主菜单（盒子）
   if (event.ctrlKey && event.key.toLowerCase() === "b") {
     event.preventDefault();
     status.setSiteStatus(status.siteStatus === "box" ? "normal" : "box");
     return;
   }
 
+  // Ctrl + ↑ / ↓ —— 在盒子/设置时展开收起
   if (event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
     if (status.siteStatus === "box" || status.siteStatus === "set") {
       event.preventDefault();
@@ -194,6 +231,7 @@ const handleGlobalKeydown = (event) => {
     return;
   }
 
+  // / —— 聚焦搜索框（输入中不触发）
   if (event.key === "/" && !isTyping) {
     event.preventDefault();
     const mainInput = document.getElementById("main-input");
@@ -202,14 +240,17 @@ const handleGlobalKeydown = (event) => {
     return;
   }
 
+  // 空格 —— 打开主菜单（仅在 normal 状态且非交互元素上触发）
   if (event.code === "Space" && !isInteractiveTarget(target) && status.siteStatus === "normal") {
     event.preventDefault();
     status.setSiteStatus("box");
   }
 };
 
+// 系统深色模式监听
 let colorSchemeQuery = null;
 
+// 根据主题类别更改（支持 auto 跟随系统 / light / dark）
 const changeThemeType = (val) => {
   const htmlElement = document.documentElement;
   let themeType = "light";
@@ -227,6 +268,7 @@ const handleSystemThemeChange = () => {
   }
 };
 
+// 监听颜色变化
 watch(
   () => set.themeType,
   (val) => changeThemeType(val),

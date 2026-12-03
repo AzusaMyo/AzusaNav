@@ -5,6 +5,10 @@ const useStatusDataStore = defineStore("statusData", {
     return {
       // 壁纸状态
       imgLoadStatus: false,
+      // 当前实际展示的壁纸地址（供"固定当前壁纸"使用）
+      currentBgUrl: "",
+      // 手动换壁纸触发计数
+      bgRefreshTick: 0,
       // 站点状态
       // normal 正常 / focus 搜索 / box 盒子 / set 设置
       siteStatus: "normal",
@@ -20,6 +24,12 @@ const useStatusDataStore = defineStore("statusData", {
   actions: {
     setImgLoadStatus(value) {
       this.imgLoadStatus = value;
+    },
+    setCurrentBgUrl(url) {
+      this.currentBgUrl = url || "";
+    },
+    triggerBgRefresh() {
+      this.bgRefreshTick += 1;
     },
     setSiteStatus(value, alsoChange = true) {
       this.siteStatus = value;

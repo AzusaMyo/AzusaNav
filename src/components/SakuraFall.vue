@@ -1,21 +1,39 @@
 <template>
-  <!-- 樱花飘落装饰层 —— 纯 CSS 动画，不阻塞交互 -->
-  <div v-if="enabled" class="sakura-fall" aria-hidden="true">
+  <!-- 樱花飘落装饰层 —— 多种形态 + 景深层次 + 交互时自动淡化 -->
+  <div
+    v-if="enabled"
+    :class="['sakura-fall', { dimmed: status.siteStatus !== 'normal' }]"
+    aria-hidden="true"
+  >
     <span
       v-for="(p, i) in petals"
       :key="i"
-      class="petal"
+      :class="['petal', { near: p.near }]"
       :style="{
         left: p.left + 'vw',
         top: p.top + 'vh',
         '--drift': p.drift + 'px',
-        '--size': p.size + 'px',
         animationDelay: p.delay + 's',
         animationDuration: p.duration + 's',
         opacity: p.opacity,
       }"
     >
-      <svg viewBox="0 0 32 32" :width="p.size" :height="p.size">
+      <!-- 形态 0：缺口樱花单瓣 -->
+      <svg v-if="p.shape === 0" viewBox="0 0 24 24" :width="p.size" :height="p.size">
+        <path
+          d="M12 2C9 5 5 10 7 16C8.5 19.5 11 21 12 22C13 21 15.5 19.5 17 16C19 10 15 5 12 2C12 4.5 11.4 5.5 12 6.2C12.6 5.5 12 4.5 12 2Z"
+          :fill="p.color"
+        />
+      </svg>
+      <!-- 形态 1：斜飘细长花瓣 -->
+      <svg v-else-if="p.shape === 1" viewBox="0 0 24 24" :width="p.size" :height="p.size">
+        <path
+          d="M19 4C13 4 7 8 5 15C4.5 17 6 19.5 8.5 19C15 17.5 19.5 11.5 19 4Z"
+          :fill="p.color"
+        />
+      </svg>
+      <!-- 形态 2：五瓣樱花小花 -->
+      <svg v-else viewBox="0 0 32 32" :width="p.size" :height="p.size">
         <g :fill="p.color">
           <path d="M16 2C12.5 5 13 9 16 12C19 9 19.5 5 16 2Z" transform="rotate(0 16 16)" />
           <path d="M16 2C12.5 5 13 9 16 12C19 9 19.5 5 16 2Z" transform="rotate(72 16 16)" />
@@ -31,10 +49,12 @@
 
 <script setup>
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { setStore } from "@/stores";
+import { setStore, statusStore } from "@/stores";
 
 const set = setStore();
+const status = statusStore();
 
+// 尊重系统减少动态效果偏好
 const prefersReducedMotion = ref(false);
 let motionQuery = null;
 const updateMotionPreference = (e) => {
@@ -67,20 +87,27 @@ const count = computed(() => {
   return window.innerWidth < 768 ? Math.max(6, Math.round(base * 0.55)) : base;
 });
 
-const colors = ["#ffb7c5", "#ffc8d4", "#ffd5e4", "#ff8fad", "#ffe4ec"];
+const colors = ["#ffb7c5", "#ffc8d4", "#ffd5e4", "#ff9cb5", "#ffe4ec"];
 const random = (min, max) => Math.random() * (max - min) + min;
 
 const petals = computed(() => {
-  return Array.from({ length: count.value }).map(() => ({
-    left: random(0, 100),
-    top: random(-20, 0),
-    size: random(14, 26),
-    drift: random(-160, 160),
-    delay: random(0, 12),
-    duration: random(12, 22),
-    opacity: random(0.55, 0.95),
-    color: colors[Math.floor(Math.random() * colors.length)],
-  }));
+  return Array.from({ length: count.value }).map((_, idx) => {
+    const near = idx % 5 === 0;
+    // 70% 单瓣花瓣，30% 完整小花，更自然
+    const shape = idx % 3 === 2 ? 2 : idx % 2;
+    return {
+      left: random(0, 100),
+      top: random(-20, 0),
+      size: near ? random(20, 26) : random(12, 19),
+      near,
+      shape,
+      drift: random(-150, 150),
+      delay: random(0, 12),
+      duration: near ? random(10, 16) : random(14, 24),
+      opacity: near ? random(0.65, 0.9) : random(0.45, 0.8),
+      color: colors[Math.floor(Math.random() * colors.length)],
+    };
+  });
 });
 </script>
 
@@ -93,11 +120,18 @@ const petals = computed(() => {
   pointer-events: none;
   overflow: hidden;
   z-index: 0;
+  transition: opacity 0.4s ease;
+  &.dimmed {
+    opacity: 0.32;
+  }
   .petal {
     position: absolute;
     display: inline-block;
     will-change: transform, opacity;
     animation: sakura-fall linear infinite;
+    &.near {
+      filter: blur(0.6px);
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     display: none;

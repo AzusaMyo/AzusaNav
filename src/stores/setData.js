@@ -7,10 +7,14 @@ const createDefaultState = () => ({
   // 0 本地 / 1 必应 / 2 随机风景 / 3 随机动漫 / 4 自定义 / 5 樱花渐变 / 6 随机樱花
   backgroundType: 6,
   backgroundCustom: "",
+  // 固定的随机壁纸 URL（为空则每次随机）
+  pinnedWallpaper: "",
   // 壁纸遮罩
   showBackgroundGray: true,
   // 壁纸模糊
   backgroundBlur: 0,
+  // 首页展示常用捷径栏
+  showHomeShortcuts: true,
   // 搜索引擎
   searchEngine: "google",
   lastSearchEngine: "google",
@@ -48,9 +52,11 @@ const useSetDataStore = defineStore("setData", {
   state: createDefaultState,
   actions: {
     setSearchEngine(value, custom = false) {
+      // 储存上次
       if (this.searchEngine !== "custom") {
         this.lastSearchEngine = this.searchEngine;
       }
+      // 设置新引擎
       if (custom) {
         this.customEngineUrl = value;
         this.searchEngine = "custom";

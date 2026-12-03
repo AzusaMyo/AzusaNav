@@ -38,6 +38,22 @@
                 <span class="tip"> 除默认以外的其他选项可能会导致页面载入缓慢 </span>
               </div>
               <n-space>
+                <n-button
+                  v-if="isRandomWallpaper"
+                  strong
+                  secondary
+                  @click="status.triggerBgRefresh()"
+                >
+                  换一张
+                </n-button>
+                <n-button
+                  v-if="isRandomWallpaper && (status.currentBgUrl || pinnedWallpaper)"
+                  strong
+                  secondary
+                  @click="togglePinWallpaper"
+                >
+                  {{ pinnedWallpaper ? "取消固定" : "固定当前壁纸" }}
+                </n-button>
                 <Transition name="fade" mode="out-in">
                   <n-button
                     v-if="backgroundType !== 0"
@@ -189,7 +205,14 @@
             </div>
             <n-switch v-model:value="use12HourFormat" :round="false" />
           </n-card>
-          <n-h6 prefix="bar"> 搜索框 </n-h6>
+          <n-h6 prefix="bar"> 主页与搜索框 </n-h6>
+          <n-card class="set-item">
+            <div class="name">
+              <span class="title">首页快捷栏</span>
+              <span class="tip">在搜索框下方直接展示常用捷径</span>
+            </div>
+            <n-switch v-model:value="showHomeShortcuts" :round="false" />
+          </n-card>
           <n-card class="set-item">
             <div class="name">
               <span class="title">自动收缩</span>
@@ -252,6 +275,43 @@
               </div>
             </div>
           </n-card>
+          <n-h6 prefix="bar"> 搜索前缀速查 </n-h6>
+          <n-card class="set-item shortcut-card">
+            <div class="shortcuts-grid">
+              <div class="kbd-row">
+                <span class="kbd">g 关键词</span>
+                <span class="kbd-desc">使用 Google 搜索</span>
+              </div>
+              <div class="kbd-row">
+                <span class="kbd">bd 关键词</span>
+                <span class="kbd-desc">使用百度搜索</span>
+              </div>
+              <div class="kbd-row">
+                <span class="kbd">bing 关键词</span>
+                <span class="kbd-desc">使用必应搜索</span>
+              </div>
+              <div class="kbd-row">
+                <span class="kbd">gh 关键词</span>
+                <span class="kbd-desc">在 GitHub 搜索</span>
+              </div>
+              <div class="kbd-row">
+                <span class="kbd">bi 关键词</span>
+                <span class="kbd-desc">在 BiliBili 搜索</span>
+              </div>
+              <div class="kbd-row">
+                <span class="kbd">zh 关键词</span>
+                <span class="kbd-desc">在知乎搜索</span>
+              </div>
+              <div class="kbd-row">
+                <span class="kbd">ddg 关键词</span>
+                <span class="kbd-desc">使用 DuckDuckGo 搜索</span>
+              </div>
+              <div class="kbd-row">
+                <span class="kbd">wb 关键词</span>
+                <span class="kbd-desc">在微博搜索</span>
+              </div>
+            </div>
+          </n-card>
           <n-h6 prefix="bar"> 重置 </n-h6>
           <n-card class="set-item">
             <div class="name">
@@ -309,7 +369,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { computed, ref, onMounted } from "vue";
 import {
   NH6,
   NTabs,
@@ -339,8 +399,10 @@ const {
   themeType,
   backgroundType,
   backgroundCustom,
+  pinnedWallpaper,
   showBackgroundGray,
   backgroundBlur,
+  showHomeShortcuts,
   smallInput,
   autoFocus,
   autoInputBlur,
@@ -374,6 +436,19 @@ const backgroundTypeArr = [
 const sakuraBgIndex = 5;
 // 随机樱花壁纸（索引 6）
 const sakuraRandomBgIndex = 6;
+
+const isRandomWallpaper = computed(() => [0, 2, 3, 6].includes(backgroundType.value));
+
+// 固定 / 取消固定当前壁纸
+const togglePinWallpaper = () => {
+  if (pinnedWallpaper.value) {
+    pinnedWallpaper.value = "";
+    $message.info("已取消固定，刷新后恢复随机壁纸");
+  } else if (status.currentBgUrl) {
+    pinnedWallpaper.value = status.currentBgUrl;
+    $message.success("已固定当前壁纸");
+  }
+};
 
 // 主题类别
 const themeTypeOptions = [
@@ -525,12 +600,14 @@ const recoverSite = async () => {
     const file = fileInput.files[0];
     const jsonData = await file.text();
     const data = JSON.parse(jsonData);
+    // 重置 input，允许再次选择同一文件
     fileInput.value = "";
 
     const isV2 = data && typeof data === "object" && (data.setData || data.siteData);
     const nextSetData = isV2 ? data.setData : data;
     const nextShortcutData = isV2 ? data.siteData?.shortcutData : null;
 
+    // 恢复数据
     $dialog.warning({
       title: "站点恢复",
       content: "确认使用该恢复文件？你现有的数据以及自定义设置都将被覆盖！",

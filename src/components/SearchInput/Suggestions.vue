@@ -11,6 +11,7 @@
       :style="{ height: `${suggestionsHeights}px` }"
     >
       <n-scrollbar style="max-height: 45vh">
+        <!-- 快捷操作 -->
         <Transition
           name="fade"
           mode="out-in"
@@ -18,6 +19,7 @@
           @after-leave="changeSuggestionsHeights"
         >
           <div v-if="searchKeyword !== null" class="special-result" ref="specialallResultsRef">
+            <!-- 快捷翻译 -->
             <div
               v-if="searchKeywordType === 'text'"
               class="s-result"
@@ -26,6 +28,7 @@
               <SvgIcon iconName="icon-translation-two" />
               <span class="text">快捷翻译：{{ keyWord }}</span>
             </div>
+            <!-- 直接访问 -->
             <div
               v-if="searchKeywordType !== 'text'"
               class="s-result"
@@ -38,6 +41,7 @@
             </div>
           </div>
         </Transition>
+        <!-- 搜索建议 -->
         <Transition
           name="fade"
           mode="out-in"
@@ -54,7 +58,7 @@
               :key="item"
               :class="['s-result', { focus: idx === activeIndex }]"
               @mouseenter="activeIndex = idx"
-              @click.stop="toSearch(item, 1)"
+              @click.stop="toSearch(prefix + item, 1)"
             >
               <SvgIcon iconName="icon-search" className="search" />
               <span class="text">{{ item }}</span>
@@ -78,15 +82,23 @@ const set = setStore();
 const status = statusStore();
 const emit = defineEmits(["toSearch"]);
 
+// 搜索关键字
 const searchKeyword = ref(null);
+// 搜索关键字类别
 const searchKeywordType = ref("text");
+// 搜索建议数据
 const searchSuggestionsData = ref([]);
+// 当前键盘选中的建议索引（-1 表示未选中）
 const activeIndex = ref(-1);
+// 标记是否是方向键同步导致的输入变化，避免触发重复请求
 const isNavigating = ref(false);
+// 防止旧请求覆盖新结果
 let latestRequestId = 0;
 
+// 搜索建议元素
 const specialallResultsRef = ref(null);
 const allResultsRef = ref(null);
+// 搜索建议高度
 const suggestionsHeights = ref(0);
 
 const props = defineProps({
@@ -94,8 +106,17 @@ const props = defineProps({
     type: String,
     required: true,
   },
+  activeEngine: {
+    type: String,
+    default: "",
+  },
+  prefix: {
+    type: String,
+    default: "",
+  },
 });
 
+// 搜索框联想
 const keywordsSearch = debounce((val) => {
   const searchValue = val?.trim();
   if (!searchValue) {
@@ -108,7 +129,8 @@ const keywordsSearch = debounce((val) => {
   searchKeyword.value = searchValue;
 
   const currentRequestId = ++latestRequestId;
-  getSearchSuggestions(searchValue, set.searchEngine)
+  const engine = props.activeEngine || set.searchEngine;
+  getSearchSuggestions(searchValue, engine)
     .then((res) => {
       if (currentRequestId !== latestRequestId) return;
       searchSuggestionsData.value = Array.isArray(res) ? res : [];
@@ -125,6 +147,7 @@ const keywordsSearch = debounce((val) => {
     });
 }, 250);
 
+// 响应键盘事件（完全由响应式状态驱动，不直接改 DOM）
 const keyboardEvents = (event) => {
   try {
     if (event.key === "ArrowUp" || event.key === "ArrowDown") {
@@ -137,14 +160,14 @@ const keyboardEvents = (event) => {
         activeIndex.value = activeIndex.value > 0 ? activeIndex.value - 1 : list.length - 1;
       }
       isNavigating.value = true;
-      status.setSearchInputValue(list[activeIndex.value]);
+      status.setSearchInputValue(props.prefix + list[activeIndex.value]);
       return;
     }
 
     if (event.key === "Enter") {
       const targetVal =
         activeIndex.value >= 0 && searchSuggestionsData.value[activeIndex.value]
-          ? searchSuggestionsData.value[activeIndex.value]
+          ? props.prefix + searchSuggestionsData.value[activeIndex.value]
           : status.searchInputValue;
       toSearch(targetVal, 1);
     }
@@ -154,6 +177,7 @@ const keyboardEvents = (event) => {
   }
 };
 
+// 计算元素高度并改变
 const changeSuggestionsHeights = () => {
   try {
     const allResultsHeight = allResultsRef.value?.offsetHeight;
@@ -164,10 +188,12 @@ const changeSuggestionsHeights = () => {
   }
 };
 
+// 触发父组件搜索事件
 const toSearch = (val, type = 1) => {
   emit("toSearch", val, type);
 };
 
+// 监听搜索框变化
 watch(
   () => props.keyWord,
   (val) => {
@@ -194,14 +220,14 @@ defineExpose({ keyboardEvents });
 <style lang="scss" scoped>
 .suggestions {
   position: absolute;
-  top: -10px;
+  top: -2px;
   left: 0;
   width: 100%;
   max-height: 45vh;
   overflow: hidden;
   color: var(--main-text-color);
   background-color: var(--main-background-light-color);
-  backdrop-filter: blur(30px) saturate(1.25);
+  backdrop-filter: blur(30px) saturate(1.3);
   border-radius: var(--r-lg);
   border: 1px solid var(--main-border-color);
   box-shadow: var(--main-box-shadow);
@@ -210,6 +236,10 @@ defineExpose({ keyboardEvents });
     opacity 0.3s ease,
     transform 0.3s ease;
   z-index: 1;
+  :deep(.n-scrollbar-container) {
+    mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 90%, transparent 100%);
+  }
 
   .all-result,
   .special-result {

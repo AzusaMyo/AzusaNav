@@ -78,7 +78,7 @@ const updateTimeData = () => {
   timeData.value = getCurrentTime(set.showZeroTime, set.use12HourFormat, set.showLunar);
 };
 
-// 获取天气数据（失败静默处理）
+// 获取天气数据（失败静默处理，避免错误弹窗打断首页体验）
 const getWeatherData = async () => {
   if (!set.showWeather) return;
   const currentTime = Date.now();
@@ -92,6 +92,7 @@ const getWeatherData = async () => {
     console.warn("读取天气缓存失败：", e);
   }
   const timeDifference = currentTime - (lastWeatherData.lastFetchTime || 0);
+  // 5 分钟内复用缓存
   if (timeDifference < 5 * 60 * 1000 && lastWeatherData.data?.condition) {
     weatherData.value = lastWeatherData.data;
     return;
@@ -119,6 +120,7 @@ const getWeatherData = async () => {
   }
 };
 
+// 监听时间显示配置发生改变
 watch(
   () => [set.showZeroTime, set.use12HourFormat, set.showLunar],
   () => {
@@ -126,6 +128,7 @@ watch(
   },
 );
 
+// 监听天气开关
 watch(
   () => set.showWeather,
   (val) => {
@@ -156,7 +159,7 @@ onBeforeUnmount(() => {
   align-items: center;
   margin-bottom: 20px;
   transform: translateY(-140px);
-  color: var(--main-text-color);
+  color: var(--hero-text-color);
   animation: fade-time-in 0.6s cubic-bezier(0.21, 0.78, 0.36, 1);
   transition:
     transform 0.3s,
@@ -165,35 +168,41 @@ onBeforeUnmount(() => {
   z-index: 1;
   .time {
     cursor: pointer;
-    font-size: 3rem;
+    font-size: 3.1rem;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
     margin: 6px 0px;
-    text-shadow: var(--main-text-shadow);
+    text-shadow: var(--hero-text-shadow);
     transition: transform 0.3s;
     .separator {
-      opacity: 0.8;
+      opacity: 0.92;
       font-size: 2.8rem;
       display: inline-block;
       margin: 0 5px;
       transform: translateY(-4px);
-      animation: separator-breathe 0.7s infinite alternate;
+      color: var(--hero-text-color);
+      text-shadow:
+        0 0 12px rgba(255, 143, 173, 0.9),
+        var(--hero-text-shadow);
+      animation: separator-breathe 0.9s infinite alternate;
     }
     .amPm {
       font-size: 1rem;
-      opacity: 0.6;
+      opacity: 0.75;
       margin-left: 6px;
     }
     &:hover {
-      transform: scale(1.08);
+      transform: scale(1.06);
     }
     &:active {
       transform: scale(1);
     }
   }
   .date {
-    font-size: 1.15rem;
-    opacity: 0.8;
+    font-size: 1.12rem;
+    opacity: 0.92;
     margin: 4px 0px;
-    text-shadow: var(--main-text-shadow);
+    text-shadow: var(--hero-text-shadow);
     .month {
       &::after {
         margin: 0 4px;
@@ -209,8 +218,8 @@ onBeforeUnmount(() => {
   }
   .lunar {
     font-size: 0.9rem;
-    opacity: 0.6;
-    text-shadow: var(--main-text-shadow);
+    opacity: 0.82;
+    text-shadow: var(--hero-text-shadow);
     .year {
       &::after {
         margin-right: 4px;
@@ -219,9 +228,9 @@ onBeforeUnmount(() => {
     }
   }
   .weather {
-    opacity: 0.7;
-    font-size: 1rem;
-    text-shadow: var(--main-text-shadow);
+    opacity: 0.88;
+    font-size: 0.98rem;
+    text-shadow: var(--hero-text-shadow);
     .temperature {
       margin: 0 6px;
     }
