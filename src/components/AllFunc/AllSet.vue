@@ -18,6 +18,13 @@
             </div>
             <n-switch v-model:value="showSakura" :round="false" />
           </n-card>
+          <n-card v-if="showSakura" class="set-item">
+            <div class="name">
+              <span class="title">樱花密度</span>
+              <span class="tip">调整飘落花瓣的数量</span>
+            </div>
+            <n-select class="set" v-model:value="sakuraDensity" :options="sakuraDensityOptions" />
+          </n-card>
           <n-card
             class="set-item cover"
             :content-style="{
@@ -72,7 +79,7 @@
                 :class="index === backgroundType ? 'item check' : 'item'"
                 @click="changeBackground(index)"
               >
-                <span class="name" v-html="item.name" />
+                <span class="name">{{ item.name }}</span>
               </n-grid-item>
               <n-grid-item
                 :class="backgroundType === sakuraBgIndex ? 'item check' : 'item'"
@@ -322,10 +329,11 @@ import {
   NSlider,
 } from "naive-ui";
 import { storeToRefs } from "pinia";
-import { setStore, statusStore } from "@/stores";
+import { setStore, siteStore, statusStore } from "@/stores";
 import identifyInput from "@/utils/identifyInput";
 
 const set = setStore();
+const site = siteStore();
 const status = statusStore();
 const {
   themeType,
@@ -343,6 +351,7 @@ const {
   use12HourFormat,
   showSuggestions,
   showSakura,
+  sakuraDensity,
   urlJumpType,
   timeStyle,
 } = storeToRefs(set);
@@ -369,12 +378,32 @@ const sakuraRandomBgIndex = 6;
 // 主题类别
 const themeTypeOptions = [
   {
+    label: "跟随系统",
+    value: "auto",
+  },
+  {
     label: "浅色模式",
     value: "light",
   },
   {
     label: "深色模式",
     value: "dark",
+  },
+];
+
+// 樱花密度
+const sakuraDensityOptions = [
+  {
+    label: "轻盈",
+    value: "light",
+  },
+  {
+    label: "适中",
+    value: "normal",
+  },
+  {
+    label: "纷飞",
+    value: "heavy",
   },
 ];
 
@@ -388,7 +417,7 @@ const changeBackground = (type, reset = false) => {
       negativeText: "取消",
       onPositiveClick: () => {
         backgroundType.value = 0;
-        $message.info("已恢复为默认壁纸，刷新后生效");
+        $message.success("已恢复为默认壁纸");
       },
     });
     return true;
@@ -398,7 +427,7 @@ const changeBackground = (type, reset = false) => {
   if (type === sakuraBgIndex) name = "樱花渐变";
   else if (type === sakuraRandomBgIndex) name = "随机樱花壁纸";
   else name = backgroundTypeArr[type]?.name;
-  $message.success(`已切换为${name}，刷新后生效`);
+  $message.success(`已切换为${name}`);
 };
 
 // 链接跳转方式
@@ -427,11 +456,12 @@ const timeStyleOptions = [
 
 // 自定义壁纸
 const setCustomCover = () => {
-  if (identifyInput(customCoverUrl.value) === "url") {
+  const url = customCoverUrl.value?.trim();
+  if (identifyInput(url) === "url") {
     backgroundType.value = 4;
-    backgroundCustom.value = customCoverUrl.value;
+    backgroundCustom.value = url;
     customCoverModal.value = false;
-    $message.error("已切换为自定义壁纸，刷新后生效");
+    $message.success("已切换为自定义壁纸");
   } else {
     $message.error("请输入正确的网址");
   }
@@ -454,13 +484,19 @@ const resetSite = () => {
   });
 };
 
-// 站点备份
+// 站点备份（包含设置与捷径数据）
 const backupSite = () => {
   try {
     const date = new Date();
     const dateString = date.toISOString().replace(/[:.]/g, "-");
     const fileName = `AzusaNav_Backup_${dateString}.json`;
-    const jsonData = JSON.stringify(set.$state);
+    const backupPayload = {
+      version: 2,
+      exportedAt: date.toISOString(),
+      setData: set.$state,
+      siteData: site.$state,
+    };
+    const jsonData = JSON.stringify(backupPayload, null, 2);
     const blob = new Blob([jsonData], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -471,18 +507,17 @@ const backupSite = () => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    // 备份完成
-    $message.success("站点备份成功");
+    $message.success("站点备份成功（含设置与捷径）");
   } catch (error) {
     console.error("站点备份失败：", error);
     $message.error("站点备份失败");
   }
 };
 
-// 站点恢复
+// 站点恢复（兼容 v2 完整备份与 v1 仅设置备份）
 const recoverSite = async () => {
+  const fileInput = recoverRef.value;
   try {
-    const fileInput = recoverRef.value;
     if (!fileInput?.files.length) {
       $message.error("请选择要恢复的备份文件");
       return false;
@@ -490,30 +525,36 @@ const recoverSite = async () => {
     const file = fileInput.files[0];
     const jsonData = await file.text();
     const data = JSON.parse(jsonData);
-    // 恢复数据
+    fileInput.value = "";
+
+    const isV2 = data && typeof data === "object" && (data.setData || data.siteData);
+    const nextSetData = isV2 ? data.setData : data;
+    const nextShortcutData = isV2 ? data.siteData?.shortcutData : null;
+
     $dialog.warning({
       title: "站点恢复",
       content: "确认使用该恢复文件？你现有的数据以及自定义设置都将被覆盖！",
       positiveText: "恢复",
       negativeText: "取消",
-      onPositiveClick: async () => {
-        const isSuccess = await set.recoverSiteData(data);
-        if (isSuccess) {
+      onPositiveClick: () => {
+        const setOk = nextSetData ? set.recoverSiteData(nextSetData) : false;
+        const siteOk = Array.isArray(nextShortcutData)
+          ? site.recoverShortcutData(nextShortcutData)
+          : false;
+        if (setOk || siteOk) {
           $message.info("站点恢复成功，即将刷新");
           setTimeout(() => {
             window.location.reload();
           }, 1000);
         } else {
-          $message.error("站点数据恢复失败，请重试");
+          $message.error("备份文件格式无效，请检查后重试");
         }
-      },
-      onNegativeClick: () => {
-        recoverRef.value.value = null;
       },
     });
   } catch (error) {
+    if (fileInput) fileInput.value = "";
     console.error("站点数据恢复失败：", error);
-    $message.error("站点数据恢复失败，请重试");
+    $message.error("站点数据恢复失败，请检查文件是否为有效的 JSON");
   }
 };
 
@@ -577,7 +618,8 @@ onMounted(() => {
 
 /* 快捷键说明卡片 */
 .shortcut-card {
-  .n-card__content {
+  .n-card__content,
+  .n-card-content {
     display: block !important;
   }
   .shortcuts-grid {

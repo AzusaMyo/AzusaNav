@@ -43,9 +43,9 @@
       <span class="weekday">{{ timeData.weekday ?? "星期八" }}</span>
     </div>
     <div v-if="set.showWeather" class="weather">
-      <span class="status">{{ weatherData?.condition ?? "N/A" }}</span>
-      <span class="temperature">{{ weatherData?.temp ?? "N/A" }} ℃</span>
-      <span class="wind">{{ weatherData?.windDir ?? "N/A" }}</span>
+      <span class="status">{{ weatherData?.condition ?? "--" }}</span>
+      <span class="temperature">{{ weatherData?.temp ?? "--" }} ℃</span>
+      <span class="wind">{{ weatherData?.windDir ?? "--" }}</span>
       <span v-if="weatherData?.windLevel" class="wind-level"> {{ weatherData.windLevel }} 级 </span>
     </div>
   </div>
@@ -75,37 +75,35 @@ const weatherData = ref(null);
 
 // 更新时间
 const updateTimeData = () => {
-  timeData.value = getCurrentTime(set.showZeroTime, set.use12HourFormat);
+  timeData.value = getCurrentTime(set.showZeroTime, set.use12HourFormat, set.showLunar);
 };
 
-// 获取天气数据
+// 获取天气数据（失败静默处理）
 const getWeatherData = async () => {
-  // 当前时间戳
+  if (!set.showWeather) return;
   const currentTime = Date.now();
-  // 上次获取天气数据
-  let lastWeatherData = JSON.parse(localStorage.getItem("lastWeatherData")) || {
-    data: {},
-    lastFetchTime: 0,
-  };
-  const timeDifference = currentTime - lastWeatherData.lastFetchTime;
-  // 5 分钟内复用缓存
+  let lastWeatherData = { data: {}, lastFetchTime: 0 };
+  try {
+    const cached = JSON.parse(localStorage.getItem("lastWeatherData"));
+    if (cached && typeof cached === "object") {
+      lastWeatherData = cached;
+    }
+  } catch (e) {
+    console.warn("读取天气缓存失败：", e);
+  }
+  const timeDifference = currentTime - (lastWeatherData.lastFetchTime || 0);
   if (timeDifference < 5 * 60 * 1000 && lastWeatherData.data?.condition) {
-    console.log("从缓存中读取天气数据：", lastWeatherData);
     weatherData.value = lastWeatherData.data;
     return;
   }
   try {
-    // 1) 获取地理位置（IP 定位）
     const loc = await getLocation();
     if (!loc?.success || loc.latitude == null || loc.longitude == null) {
-      return $message.error("地区查询失败");
+      return;
     }
-    // 2) 获取天气
     const weatherResult = await getWeatherByLatLon(loc.latitude, loc.longitude);
     const cur = weatherResult?.current;
-    if (!cur) {
-      return $message.error("天气查询失败");
-    }
+    if (!cur) return;
     weatherData.value = {
       condition: weatherCodeToText(cur.weather_code),
       temp: Math.round(cur.temperature_2m),
@@ -117,25 +115,32 @@ const getWeatherData = async () => {
       JSON.stringify({ data: weatherData.value, lastFetchTime: currentTime }),
     );
   } catch (e) {
-    console.error("天气获取失败：", e);
-    $message.error(`天气获取失败：${e?.message ?? e}`);
+    console.warn("天气获取失败：", e);
   }
 };
 
-// 监听配置发生改变
 watch(
-  () => [set.showZeroTime, set.use12HourFormat],
+  () => [set.showZeroTime, set.use12HourFormat, set.showLunar],
   () => {
     updateTimeData();
   },
 );
 
+watch(
+  () => set.showWeather,
+  (val) => {
+    if (val && !weatherData.value) {
+      getWeatherData();
+    }
+  },
+);
+
 onMounted(() => {
-  // 时间
   updateTimeData();
   timeInterval.value = setInterval(updateTimeData, 1000);
-  // 天气
-  getWeatherData();
+  if (set.showWeather) {
+    getWeatherData();
+  }
 });
 
 onBeforeUnmount(() => {

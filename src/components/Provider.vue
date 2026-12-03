@@ -10,7 +10,7 @@
   >
     <n-dialog-provider>
       <n-notification-provider>
-        <n-message-provider :max="1">
+        <n-message-provider :max="2">
           <slot />
           <NaiveProviderContent />
         </n-message-provider>
@@ -37,7 +37,7 @@ import {
 // 全局主题
 const themeOverrides = {
   common: {
-    fontFamily: "'HarmonyOS_Regular', 'PingFang SC', 'Microsoft YaHei', sans-serif",
+    fontFamily: "system-ui, -apple-system, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif",
     primaryColor: "#ffb7c5",
     primaryColorHover: "#ff8fad",
     primaryColorSuppl: "#ffd5e4",

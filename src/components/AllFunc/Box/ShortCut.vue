@@ -2,7 +2,7 @@
   <!-- 捷径 -->
   <div class="shortcut__layout">
     <Transition name="fade" mode="out-in">
-      <div v-if="shortcutData[0]" class="shortcut">
+      <div v-if="shortcutData.length" class="shortcut">
         <n-scrollbar class="scrollbar">
           <n-grid
             class="all-shortcut"
@@ -13,15 +13,19 @@
           >
             <n-grid-item
               v-for="item in shortcutData"
-              :key="item"
+              :key="item.id"
               class="shortcut-item"
+              role="link"
+              tabindex="0"
               @contextmenu="shortCutContextmenu($event, item)"
               @click="shortCutJump(item.url)"
+              @keydown.enter.prevent="shortCutJump(item.url)"
             >
               <img
                 class="favicon"
                 :src="getFavicon(item.url)"
                 alt=""
+                loading="lazy"
                 referrerpolicy="no-referrer"
                 @error="onFaviconError"
               />
@@ -29,12 +33,11 @@
             </n-grid-item>
             <n-grid-item
               class="shortcut-item"
-              @contextmenu="
-                (e) => {
-                  e.preventDefault();
-                }
-              "
+              role="button"
+              tabindex="0"
+              @contextmenu.prevent
               @click="addShortcutModalOpen"
+              @keydown.enter.prevent="addShortcutModalOpen"
             >
               <SvgIcon iconName="icon-add" />
               <span class="name">添加捷径</span>
@@ -53,15 +56,29 @@
       </div>
     </Transition>
     <div class="footer__btn-group">
-      <div class="footer__btn" @click="downloadHtmlFile">
-        <SvgIcon iconName="icon-xiazai" />
-        <span class="btnName">下载</span>
-      </div>
-      <div class="footer__btn" @click="clickFileDom">
-        <input type="file" name="上传" id="shortCutUploadInput" />
-        <SvgIcon iconName="icon-shangchuan" />
-        <span class="btnName">上传</span>
-      </div>
+      <button type="button" class="footer__btn" @click="downloadHtmlFile">
+        <svg class="i-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+        <span class="btnName">导出书签</span>
+      </button>
+      <button type="button" class="footer__btn" @click="clickFileDom">
+        <input
+          ref="uploadInputRef"
+          type="file"
+          accept=".html,.htm"
+          class="hidden-file-input"
+          @change="uploadHtmlFile"
+        />
+        <svg class="i-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </svg>
+        <span class="btnName">导入书签</span>
+      </button>
     </div>
   </div>
   <!-- 添加捷径 -->
@@ -146,17 +163,42 @@ import { storeToRefs } from "pinia";
 import { siteStore, setStore } from "@/stores";
 import SvgIcon from "@/components/SvgIcon.vue";
 import identifyInput from "@/utils/identifyInput";
-import { onMounted, onBeforeUnmount } from "vue";
 
 const set = setStore();
 const site = siteStore();
 const { shortcutData } = storeToRefs(site);
+
+const uploadInputRef = ref(null);
+
+// 兜底樱花 SVG Data URL
+const FALLBACK_FAVICON =
+  "data:image/svg+xml;charset=utf-8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g fill="#ffb7c5"><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z"/><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z" transform="rotate(72 16 16)"/><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z" transform="rotate(144 16 16)"/><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z" transform="rotate(216 16 16)"/><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z" transform="rotate(288 16 16)"/><circle cx="16" cy="16" r="2" fill="#ff8fad"/></g></svg>',
+  );
+
+// HTML 特殊字符转义（用于导出书签）
+const escapeHtml = (str) =>
+  String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 
 // 图标渲染
 const renderIcon = (icon) => {
   return () => {
     return h(SvgIcon, { iconName: `icon-${icon}` }, null);
   };
+};
+
+// 获取下一个可用 ID
+const getNextShortcutId = () => {
+  const maxId = shortcutData.value.reduce((max, item) => {
+    return typeof item.id === "number" && item.id > max ? item.id : max;
+  }, -1);
+  return maxId + 1;
 };
 
 // 添加捷径数据
@@ -223,13 +265,8 @@ const addShortcutClose = () => {
 
 // 开启添加捷径
 const addShortcutModalOpen = () => {
-  // 生成 ID
-  const shortcutMaxID = shortcutData.value.reduce((max, item) => {
-    return item.id > max ? item.id : max;
-  }, -1);
-  // 生成表单数据
   addShortcutValue.value = {
-    id: shortcutMaxID + 1,
+    id: getNextShortcutId(),
     name: "",
     url: "",
   };
@@ -244,12 +281,12 @@ const addOrEditShortcuts = () => {
       $message.error("请检查您的输入");
       return false;
     }
+    const name = addShortcutValue.value.name.trim();
+    const url = addShortcutValue.value.url.trim();
     // 新增捷径
     if (!addShortcutModalType.value) {
-      // 是否重复
       const isDuplicate = shortcutData.value?.some(
-        (item) =>
-          item.name === addShortcutValue.value.name || item.url === addShortcutValue.value.url,
+        (item) => item.name === name || item.url === url,
       );
       if (isDuplicate) {
         $message.error("新增名称或链接与已有捷径重复");
@@ -257,8 +294,8 @@ const addOrEditShortcuts = () => {
       }
       shortcutData.value.push({
         id: addShortcutValue.value.id,
-        name: addShortcutValue.value.name,
-        url: addShortcutValue.value.url,
+        name,
+        url,
       });
       $message.success("捷径添加成功");
       addShortcutClose();
@@ -270,8 +307,8 @@ const addOrEditShortcuts = () => {
         $message.error("捷径中不存在该项，请重试");
         return false;
       }
-      shortcutData.value[index].name = addShortcutValue.value.name;
-      shortcutData.value[index].url = addShortcutValue.value.url;
+      shortcutData.value[index].name = name;
+      shortcutData.value[index].url = url;
       $message.success("捷径编辑成功");
       addShortcutClose();
       return true;
@@ -286,24 +323,22 @@ const delShortcuts = () => {
     const indexToRemove = shortcutData.value.findIndex((item) => item.id === deleteId);
     if (indexToRemove !== -1) {
       shortcutData.value.splice(indexToRemove, 1);
-      // 将后续元素的 id 前移一位
+      // 将后续元素的 id 重新顺序整理
       for (let i = indexToRemove; i < shortcutData.value.length; i++) {
         shortcutData.value[i].id = i;
       }
       $message.success("捷径删除成功");
       return true;
     }
-    $message.error("捷径删除失败，请重试");
-  } else {
-    $message.error("捷径删除失败，请重试");
   }
+  $message.error("捷径删除失败，请重试");
+  return false;
 };
 
 // 开启右键菜单
 const shortCutContextmenu = (e, data) => {
   e.preventDefault();
   shortCutDropdownShow.value = false;
-  // 写入弹窗数据
   const { id, name, url } = data;
   addShortcutValue.value = { id, name, url };
   nextTick().then(() => {
@@ -316,7 +351,6 @@ const shortCutContextmenu = (e, data) => {
 // 右键菜单点击
 const shortCutDropdownSelect = (key) => {
   shortCutDropdownShow.value = false;
-  console.log(key);
   switch (key) {
     case "edit":
       addShortcutModalType.value = true;
@@ -341,139 +375,129 @@ const shortCutDropdownSelect = (key) => {
 // 捷径跳转
 const shortCutJump = (url) => {
   const urlRegex = /^(https?:\/\/)/i;
-  const urlFormat = urlRegex.test(url) ? url : `//${url}`;
+  const urlFormat = urlRegex.test(url) ? url : `https://${url}`;
   if (set.urlJumpType === "href") {
     window.location.href = urlFormat;
   } else if (set.urlJumpType === "open") {
-    window.open(urlFormat, "_blank");
+    window.open(urlFormat, "_blank", "noopener,noreferrer");
   }
 };
 
-// 获取站点 favicon
+// 获取站点 favicon（使用 DuckDuckGo 图标服务，不向 Google 暴露书签列表）
 const getFavicon = (url) => {
   try {
     const u = /^https?:\/\//i.test(url) ? url : `https://${url}`;
     const host = new URL(u).hostname;
-    return `https://www.google.com/s2/favicons?domain=${host}&sz=64`;
+    if (!host) return FALLBACK_FAVICON;
+    return `https://icons.duckduckgo.com/ip3/${encodeURIComponent(host)}.ico`;
   } catch (e) {
-    return "";
+    return FALLBACK_FAVICON;
   }
 };
 
-// favicon 加载失败 —— 用一个樱花点缀代替
+// favicon 加载失败 —— 用樱花 SVG 兜底
 const onFaviconError = (e) => {
-  // 使用 inline svg data url 作为兜底（樱花花瓣）
-  e.target.src =
-    "data:image/svg+xml;charset=utf-8," +
-    encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g fill="#ffb7c5"><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z"/><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z" transform="rotate(72 16 16)"/><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z" transform="rotate(144 16 16)"/><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z" transform="rotate(216 16 16)"/><path d="M16 4C13 7 13.5 10 16 13C18.5 10 19 7 16 4Z" transform="rotate(288 16 16)"/><circle cx="16" cy="16" r="2" fill="#ff8fad"/></g></svg>',
-    );
+  if (e.target.src !== FALLBACK_FAVICON) {
+    e.target.src = FALLBACK_FAVICON;
+  }
 };
 
-
-// download start
-// 点击按钮进行下载html文件
+// 导出书签 HTML 文件
 function downloadHtmlFile() {
   let DTinnerStr = "";
   shortcutData.value.forEach((item) => {
-    DTinnerStr += `<DT><A HREF="${item.url}" >${item.name}</A> \n`;
+    const safeUrl = escapeHtml(item.url);
+    const safeName = escapeHtml(item.name);
+    DTinnerStr += `            <DT><A HREF="${safeUrl}">${safeName}</A>\n`;
   });
-  // 定义一个包含 HTML 内容的字符串,下面的格式是模仿书签下载后的文件格式
-  const htmlStr = `
-    <!DOCTYPE NETSCAPE-Bookmark-file-1>
-    <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
-    <meta http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'none'; img-src data: *; object-src 'none'"></meta>
-    <TITLE>Bookmarks</TITLE>
-    <H1>SNav导航文件</H1>
-
+  const nowSec = Math.floor(Date.now() / 1000);
+  const htmlStr = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
+<TITLE>Bookmarks</TITLE>
+<H1>AzusaNav 书签</H1>
+<DL><p>
+    <DT><H3 ADD_DATE="${nowSec}" LAST_MODIFIED="${nowSec}">AzusaNav 书签</H3>
     <DL><p>
-        <DT><H3 ADD_DATE="1716991740" LAST_MODIFIED="1716991740">SNav导航文件</H3>
-        <DL><p>
-            ${DTinnerStr}
-        </DL><p>
-    </DL>
-  `;
+${DTinnerStr}    </DL><p>
+</DL>
+`;
 
-  // 创建一个 Blob 对象，将 HTML 字符串封装成一个可下载的文件
-  const htmlStrBolo = new Blob([htmlStr], { type: "text/html" });
-  // 创建一个指向 Blob 对象的 URL
-  const htmlStrUrl = URL.createObjectURL(htmlStrBolo);
-
-  // 创建一个链接元素
+  const blob = new Blob([htmlStr], { type: "text/html;charset=utf-8" });
+  const blobUrl = URL.createObjectURL(blob);
   const aLink = document.createElement("a");
-  // 设置链接的 href 属性为刚刚生成的 URL
-  aLink.href = htmlStrUrl;
-  // 设置下载文件的名称
-  aLink.download = "SNav导航文件.html";
-  // 触发链接的点击事件，开始下载
+  aLink.href = blobUrl;
+  aLink.download = "AzusaNav书签.html";
   aLink.click();
-  // 释放之前创建的 URL 对象，释放内存
-  URL.revokeObjectURL(htmlStrUrl);
+  URL.revokeObjectURL(blobUrl);
 }
-// download end
 
-// upload start
-// 点击按钮上传文件思路
-// 1.使用 <input type="file"/> 元素，可以方便地获取文件。
-// 2.监听input的change事件，把input元素隐藏起来
-// 3.点击上传按钮时，去触发input的点击事件
-// 4.通过触发 input 的 change 事件，解析获取到的文件信息
-onMounted(() => {
-  // 通过触发 input 的 change 事件，解析获取到的文件信息
-  document.querySelector("#shortCutUploadInput")?.addEventListener("change", uploadHtmlFile);
-});
-onBeforeUnmount(() => {
-  document.querySelector("#shortCutUploadInput")?.removeEventListener("change", uploadHtmlFile);
-});
+// 导入书签 HTML 文件
+function clickFileDom() {
+  uploadInputRef.value?.click();
+}
 
-function uploadHtmlFile() {
-  if (this.files) {
-    const fileReader = new FileReader();
-    fileReader.readAsText(this.files[0]);
-    fileReader.onload = function () {
-      if (typeof fileReader.result === "string") {
-        parserBookmarksFile(fileReader.result);
-      }
-    };
-  }
+function uploadHtmlFile(event) {
+  const input = event.target;
+  const file = input?.files?.[0];
+  if (!file) return;
+
+  const fileReader = new FileReader();
+  fileReader.onload = () => {
+    if (typeof fileReader.result === "string") {
+      parserBookmarksFile(fileReader.result);
+    }
+    // 重置 input，允许重复导入同一文件
+    input.value = "";
+  };
+  fileReader.onerror = () => {
+    $message.error("书签文件读取失败，请重试");
+    input.value = "";
+  };
+  fileReader.readAsText(file);
 }
 
 function parserBookmarksFile(result) {
   const parser = new DOMParser();
   const doc = parser.parseFromString(result, "text/html");
-  // 获取所有A标签
-  const aElements = doc.querySelectorAll("a");
-  // 先处理H3元素，构建初始类别
+  const aElements = doc.querySelectorAll("a[href]");
+
+  let nextId = getNextShortcutId();
+  let addedCount = 0;
+  let skippedCount = 0;
+
   aElements.forEach((a) => {
-    // 判断重复
-    const isDuplicate = shortcutData.value?.some(
-      (item) => item.name === a.textContent || item.url === a.href,
-    );
-    if (isDuplicate) {
+    const name = (a.textContent || "").trim().slice(0, 32);
+    const rawHref = (a.getAttribute("href") || "").trim();
+    // 仅允许 http(s) 协议，过滤 javascript: / chrome:// / place: 等
+    if (!name || !/^https?:\/\//i.test(rawHref)) {
+      skippedCount++;
       return;
     }
-    // 添加数据
+    const isDuplicate = shortcutData.value.some(
+      (item) => item.name === name || item.url === rawHref,
+    );
+    if (isDuplicate) {
+      skippedCount++;
+      return;
+    }
     shortcutData.value.push({
-      id: shortcutData.length,
-      name: a.textContent,
-      url: a.href,
+      id: nextId++,
+      name,
+      url: rawHref,
     });
+    addedCount++;
   });
-}
-// 上传文件
-function clickFileDom() {
-  const fileDom = document.querySelector("#shortCutUploadInput");
-  if (fileDom) {
-    // 点击上传按钮时，去触发input的点击事件
-    fileDom.click();
+
+  if (addedCount > 0) {
+    $message.success(
+      skippedCount > 0
+        ? `成功导入 ${addedCount} 个捷径（跳过 ${skippedCount} 个重复或无效项）`
+        : `成功导入 ${addedCount} 个捷径`,
+    );
   } else {
-    console.warn("元素不存在");
+    $message.info("未发现可导入的新书签");
   }
 }
-// upload end
-
-
 </script>
 
 <style lang="scss" scoped>
@@ -530,7 +554,9 @@ function clickFileDom() {
           text-overflow: ellipsis;
           white-space: nowrap;
         }
-        &:hover {
+        &:hover,
+        &:focus-visible {
+          outline: none;
           background-color: var(--main-background-hover-color);
           border-color: var(--sakura-300);
           box-shadow: var(--sakura-glow);
@@ -572,6 +598,7 @@ function clickFileDom() {
       display: flex;
       align-items: center;
       gap: 8px;
+      color: var(--main-text-color);
       background-color: var(--main-background-light-color);
       border: 1px solid var(--main-border-color);
       font-size: 14px;
@@ -588,7 +615,7 @@ function clickFileDom() {
         transform: scale(0.97);
       }
     }
-    #shortCutUploadInput {
+    .hidden-file-input {
       display: none;
     }
   }

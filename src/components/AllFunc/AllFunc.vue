@@ -17,9 +17,11 @@
 </template>
 
 <script setup>
+import { defineAsyncComponent } from "vue";
 import { statusStore } from "@/stores";
-import AllBox from "@/components/AllFunc/AllBox.vue";
-import AllSet from "@/components/AllFunc/AllSet.vue";
+
+const AllBox = defineAsyncComponent(() => import("@/components/AllFunc/AllBox.vue"));
+const AllSet = defineAsyncComponent(() => import("@/components/AllFunc/AllSet.vue"));
 
 const status = statusStore();
 </script>
@@ -43,25 +45,27 @@ const status = statusStore();
     height 0.3s,
     box-shadow 0.3s;
   z-index: 2;
-  .all-set {
+  :deep(.all-set) {
     overflow: hidden;
     height: 100%;
-    :deep(.scrollbar) {
+    .scrollbar {
       max-height: calc(64vh - 84px);
       transition: max-height 0.3s;
     }
-    :deep(.set-item) {
+    .set-item {
       width: 100%;
       border-radius: 8px;
       margin-bottom: 12px;
       border: none;
       box-shadow: var(--main-box-shadow);
       --n-color: var(--main-background-light-color);
-      .n-card__content {
+      .n-card__content,
+      .n-card-content {
         display: flex;
         flex-direction: row;
         align-items: center;
         justify-content: space-between;
+        gap: 16px;
         .desc {
           display: flex;
           flex-direction: row;
@@ -100,10 +104,10 @@ const status = statusStore();
       }
     }
   }
-  .all-box {
+  :deep(.all-box) {
     overflow: hidden;
     height: 100%;
-    :deep(.n-tab-pane) {
+    .n-tab-pane {
       .scrollbar {
         max-height: calc(64vh - 84px);
       }

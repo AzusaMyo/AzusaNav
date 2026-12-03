@@ -1,83 +1,50 @@
-<p>
-<strong><h2>AzusaNav</h2></strong>
-一个简约的起始页
-</p>
+# AzusaNav
 
-![AzusaNav.png](https://s2.loli.net/2022/07/15/FE6U2BJCynHDep8.jpg)
+一个樱花主题的简约浏览器起始页。
 
-> 重构中，尚未完成
+- 在线访问：[https://nav.azusa.uk/](https://nav.azusa.uk/)
 
-### Demo
+## 功能特性
 
-> 由于 `CDN` 缓存原因，查看最新效果可能需要 `Ctrl` + `F5` 强制刷新浏览器缓存
+- 樱花飘落装饰（支持轻盈 / 适中 / 纷飞三档密度，自动遵循系统减少动态效果设置）
+- 浅色 / 深色 / 跟随系统主题切换
+- 实时时钟、农历与天气显示（基于 Open-Meteo，无需 API Key）
+- 多搜索引擎切换与自定义搜索引擎，搜索建议跟随当前搜索引擎
+- 快捷方式管理，支持 Netscape 书签 HTML 导入与导出
+- 多种壁纸偏好（随机樱花、本地壁纸、每日必应、随机风景、随机动漫、樱花渐变、自定义壁纸），切换即时生效
+- 完整配置与捷径的一键 JSON 备份与恢复
+- 全局键盘快捷键与移动端适配、PWA 离线支持
 
-- [AzusaNav](https://nav.Azusa.top)
-- [AzusaNav Dev](https://azusanav-git-dev-Azusa.vercel.app/)
+## 配置
 
-### 功能
+可在根目录的 `.env` 文件中调整站点标题、欢迎词、搜索框提示、版权链接及 ICP 备案号。
 
-- [x] 载入动画
-- [x] 时间及天气显示
-- [x] 快捷方式自定义
-- [x] 网站背景自定义
-- [x] 数据备份及恢复
-- [x] 移动端适配
-- [x] 切换搜索引擎
-- [x] 设置
-- [x] 备份
+## 本地开发与构建
 
-* [ ] 一言
-* [ ] 书签
-* [ ] 备忘
+需要 Node.js >= 16 与 pnpm：
 
-### 配置
+```bash
+# 安装依赖
+pnpm install
 
-修改项目的部分默认设置可前往根目录下的 `.env` 文件中修改
+# 启动开发服务器
+pnpm dev
 
-### 部署
+# 构建生产包
+pnpm build
+```
 
-- **安装** [node.js](https://nodejs.org/zh-cn/) **环境**
+构建产物生成在 `dist/` 目录，可直接部署至 Cloudflare Pages、Vercel 或任意静态托管服务。
 
-  > node > 16.16.0  
-  > npm > 8.15.0
+## 技术栈
 
-- 然后以 **管理员权限** 运行 `cmd` 终端，并 `cd` 到 项目根目录
-- 在 `终端` 中输入：
+- [Vue 3](https://vuejs.org/)
+- [Vite](https://vitejs.dev/)
+- [Pinia](https://pinia.vuejs.org/)
+- [Naive UI](https://www.naiveui.com/)
 
-  ```bash
-  # 安装 pnpm
-  npm install -g pnpm
+## 开源协议与鸣谢
 
-  # 安装依赖
-  pnpm install
+本项目基于 [imsyy/SNav](https://github.com/imsyy/SNav) 二次开发，遵循原项目的 [GNU General Public License v3.0](LICENSE) 开源协议，保留原作者版权声明。
 
-  # 开发
-  pnpm dev
-
-  # 构建
-  pnpm build
-  ```
-
-  > 构建完成后，静态资源会在 **`dist` 目录** 中生成，可将 **`dist` 文件夹下的文件**上传至服务器，
-  > 也可使用 [Vercel](https://vercel.com/) 或 [Cloudflare Pages](https://pages.cloudflare.com/) 等托管平台一键自动部署
-
-### 技术栈
-
-- [Vue](https://cn.vuejs.org/)
-- [Vite](https://vitejs.cn/vite3-cn/)
-- [Pinia](https://pinia.vuejs.org/zh/)
-- [iconfont](https://www.iconfont.cn/)
-
-### API
-
-- [小歪 API](https://api.ixiaowai.cn/)
-- [缙哥哥 API](https://www.dujin.org/3618.html)
-- [Hitokoto 一言](https://hitokoto.cn/)
-
-### 鸣谢
-
-本站部分样式及功能参考自
-
-- [青柠起始页](https://limestart.cn/)
-
-<a title="SSL" target="_blank" href="https://myssl.com/seal/detail?domain=blog.Azusa.top"><img src="https://img.shields.io/badge/MySSL-安全认证-brightgreen"></a>&nbsp;<a title="CDN" target="_blank" href="https://cdnjs.com/"><img src="https://img.shields.io/badge/CDN-Cloudflare-blue"></a>&nbsp;<a title="Copyright" target="_blank" href="https://Azusa.top/"><img src="https://img.shields.io/badge/Copyright%20%C2%A9%202020--2023-%E6%A2%93-red"></a>
+部分交互与样式灵感参考自 [青柠起始页](https://limestart.cn/)。

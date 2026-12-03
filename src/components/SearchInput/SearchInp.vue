@@ -21,7 +21,13 @@
     />
     <!-- 主搜索框 -->
     <div class="all" ref="searchAllRef" @animationend="inputAnimationEnd">
-      <div class="engine" title="切换搜索引擎" @click="changeEngine">
+      <button
+        type="button"
+        class="engine"
+        title="切换搜索引擎"
+        aria-label="切换搜索引擎"
+        @click="changeEngine"
+      >
         <Transition name="fade" mode="out-in">
           <SvgIcon
             :iconName="`icon-${
@@ -30,24 +36,30 @@
             :key="set.searchEngine"
           />
         </Transition>
-      </div>
+      </button>
       <input
         class="input"
         id="main-input"
         ref="searchInputRef"
         type="text"
-        label="search"
+        aria-label="搜索内容"
         title="请输入搜索内容"
-        autocomplete="false"
+        autocomplete="off"
         :placeholder="inputTip"
         v-model="status.searchInputValue"
         @focus="status.setSiteStatus('focus')"
         @click.stop="status.setEngineChangeStatus(false)"
         @keydown.stop="pressKeyboard"
       />
-      <div class="go" title="搜索" @click="toSearch(status.searchInputValue)">
+      <button
+        type="button"
+        class="go"
+        title="搜索"
+        aria-label="搜索"
+        @click="toSearch(status.searchInputValue)"
+      >
         <SvgIcon iconName="icon-search" className="search" />
-      </div>
+      </button>
     </div>
     <!-- 搜索引擎切换 -->
     <SearchEngine />
@@ -91,20 +103,16 @@ const closeSearchInput = (check = false) => {
 // 前往搜索
 const toSearch = (val, type = 1) => {
   const searchValue = val?.trim();
-  // 定义跳转方法
   const jumpLink = (url) => {
     if (set.urlJumpType === "href") {
       window.location.href = url;
     } else if (set.urlJumpType === "open") {
-      window.open(url, "_blank");
+      window.open(url, "_blank", "noopener,noreferrer");
     }
   };
-  // 是否为空
   if (searchValue) {
     const searchFormat = encodeURIComponent(searchValue);
-    console.log("前往搜索：" + searchValue, type);
     switch (type) {
-      // 默认搜索
       case 1:
         if (set.searchEngine !== "custom") {
           const engine = defaultEngine[set.searchEngine];
@@ -113,7 +121,6 @@ const toSearch = (val, type = 1) => {
           jumpLink(set.customEngineUrl + searchFormat);
         }
         break;
-      // 快捷翻译
       case 2: {
         const hasTranslation = defaultEngine[set.searchEngine]?.translation;
         jumpLink(
@@ -123,14 +130,12 @@ const toSearch = (val, type = 1) => {
         );
         break;
       }
-      // 电子邮件
       case 3:
-        jumpLink(`mailto:${searchFormat}`);
+        window.location.href = `mailto:${searchValue}`;
         break;
-      // 直接访问
       case 4: {
         const urlRegex = /^(https?:\/\/)/i;
-        const url = urlRegex.test(searchFormat) ? searchFormat : `//${searchFormat}`;
+        const url = urlRegex.test(searchValue) ? searchValue : `https://${searchValue}`;
         jumpLink(url);
         break;
       }
@@ -147,22 +152,20 @@ const toSearch = (val, type = 1) => {
   }
 };
 
-// 搜索框动画结束
 const inputAnimationEnd = () => {
-  console.log("搜索框动画结束");
-  // 自动 focus
   if (set.autoFocus) {
     status.setSiteStatus("focus");
     searchInputRef.value?.focus();
   }
 };
 
-// 键盘事件
 const pressKeyboard = (event) => {
-  // 获取键的键码
-  const keyCode = event.keyCode;
-  // 子组件事件
-  suggestionsRef.value?.keyboardEvents(keyCode, event);
+  if (event.isComposing) return;
+  if (event.key === "Escape") {
+    closeSearchInput(false);
+    return;
+  }
+  suggestionsRef.value?.keyboardEvents(event);
 };
 
 // 更换搜索引擎
@@ -239,6 +242,9 @@ const changeEngine = () => {
       height: 100%;
       width: 56px;
       font-size: 20px;
+      color: inherit;
+      background: none;
+      border: none;
       border-radius: var(--r-pill);
       transition:
         background-color 0.3s,

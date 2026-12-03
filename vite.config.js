@@ -21,13 +21,21 @@ export default defineConfig({
             handler: "CacheFirst",
             options: {
               cacheName: "file-cache",
+              expiration: {
+                maxEntries: 20,
+                maxAgeSeconds: 60 * 60 * 24 * 30,
+              },
             },
           },
           {
-            urlPattern: /(.*?)\.(webp|png|jpe?g|svg|gif|bmp|psd|tiff|tga|eps)/,
+            urlPattern: /(.*?)\.(webp|png|jpe?g|svg|gif|bmp)/,
             handler: "CacheFirst",
             options: {
               cacheName: "image-cache",
+              expiration: {
+                maxEntries: 40,
+                maxAgeSeconds: 60 * 60 * 24 * 7,
+              },
             },
           },
         ],

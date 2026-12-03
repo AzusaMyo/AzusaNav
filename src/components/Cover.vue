@@ -3,14 +3,15 @@
     <!-- 樱花渐变兜底层 —— 即使图片未加载完成，也保留樱花氛围 -->
     <div class="sakura-gradient" />
     <img
-      v-show="status.imgLoadStatus"
+      v-if="set.backgroundType !== 5 && bgUrl"
+      v-show="bgLoaded"
+      :key="bgUrl"
       class="background"
       alt="background"
       :src="bgUrl"
       :style="{ '--blur': set.backgroundBlur + 'px' }"
       @load="imgLoadComplete"
       @error="imgLoadError"
-      @animationend="imgAnimationEnd"
     />
     <Transition name="fade">
       <div v-if="set.showBackgroundGray" class="gray" />
@@ -19,66 +20,121 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount } from "vue";
+import { ref, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { statusStore, setStore } from "@/stores";
 import { getRandomSakuraWallpaper } from "@/api";
 
+const LOCAL_BG_COUNT = 3;
+
 const set = setStore();
 const status = statusStore();
-const bgUrl = ref(null);
-const imgTimeout = ref(null);
-const usedBgUrls = new Set();
-const maxRetryCount = 5;
+const bgUrl = ref("");
+const bgLoaded = ref(false);
+const hasErrored = ref(false);
+const loadTimeout = ref(null);
 const emit = defineEmits(["loadComplete"]);
 
-// 赋值壁纸 —— 打开网站时固定使用随机樱花图片
+const getLocalBgUrl = () => {
+  const index = Math.floor(Math.random() * LOCAL_BG_COUNT) + 1;
+  return `/background/bg${index}.jpg`;
+};
+
+const clearLoadTimer = () => {
+  if (loadTimeout.value) {
+    clearTimeout(loadTimeout.value);
+    loadTimeout.value = null;
+  }
+};
+
+// 赋值壁纸
 const setBgUrl = async () => {
-  for (let i = 0; i < maxRetryCount; i++) {
-    const url = await getRandomSakuraWallpaper();
-    if (url && !usedBgUrls.has(url)) {
-      usedBgUrls.add(url);
-      bgUrl.value = url;
-      return;
+  clearLoadTimer();
+  bgLoaded.value = false;
+  hasErrored.value = false;
+
+  const { backgroundType } = set;
+  let nextUrl = "";
+
+  switch (backgroundType) {
+    case 0:
+      nextUrl = getLocalBgUrl();
+      break;
+    case 1: {
+      const isMobile = window.innerWidth < 768;
+      nextUrl = `https://api.dujin.org/bing/${isMobile ? "m" : "1920"}.php`;
+      break;
     }
+    case 2:
+      nextUrl = `https://picsum.photos/1920/1080?random=${Date.now()}`;
+      break;
+    case 3:
+      nextUrl = `https://www.dmoe.cc/random.php?t=${Date.now()}`;
+      break;
+    case 4:
+      nextUrl = set.backgroundCustom || getLocalBgUrl();
+      break;
+    case 5:
+      bgUrl.value = "";
+      return;
+    case 6: {
+      const url = await getRandomSakuraWallpaper();
+      nextUrl = url || "";
+      break;
+    }
+    default:
+      nextUrl = getLocalBgUrl();
+      break;
   }
 
-  // 全部失败或重复命中时，回落到樱花渐变，避免页面停在加载态
-  bgUrl.value = "";
-  setTimeout(() => {
-    status.setImgLoadStatus(true);
-    emit("loadComplete");
-  }, 400);
+  bgUrl.value = nextUrl;
+
+  if (nextUrl && /^https?:\/\//i.test(nextUrl)) {
+    loadTimeout.value = setTimeout(() => {
+      if (!bgLoaded.value) {
+        console.warn("外部壁纸加载超时，已回退本地壁纸：", nextUrl);
+        hasErrored.value = true;
+        bgUrl.value = getLocalBgUrl();
+      }
+    }, 6000);
+  }
 };
 
-// 图片加载完成
 const imgLoadComplete = () => {
-  imgTimeout.value = setTimeout(
-    () => {
-      status.setImgLoadStatus(true);
-    },
-    Math.floor(Math.random() * (600 - 300 + 1)) + 300,
-  );
+  clearLoadTimer();
+  bgLoaded.value = true;
 };
 
-// 图片动画完成
-const imgAnimationEnd = () => {
-  console.log("壁纸加载且动画完成");
-  // 加载完成事件
-  emit("loadComplete");
+const imgLoadError = () => {
+  clearLoadTimer();
+  console.warn("壁纸加载失败：", bgUrl.value);
+  if (hasErrored.value) {
+    bgUrl.value = "";
+    return;
+  }
+  hasErrored.value = true;
+  if (set.backgroundType === 4) {
+    $message.error("自定义壁纸加载失败，已临时切换回默认");
+  }
+  bgUrl.value = getLocalBgUrl();
 };
 
-// 图片显示失败 —— 继续换随机樱花，连续失败后落到樱花渐变
-const imgLoadError = async () => {
-  console.error("壁纸加载失败：", bgUrl.value);
-  await setBgUrl();
-};
+watch(
+  () => [set.backgroundType, set.backgroundCustom],
+  () => {
+    setBgUrl();
+  },
+);
 
 onMounted(() => {
+  status.setImgLoadStatus(true);
+  nextTick(() => {
+    emit("loadComplete");
+  });
   setBgUrl();
 });
 
 onBeforeUnmount(() => {
-  clearTimeout(imgTimeout.value);
+  clearLoadTimer();
 });
 </script>
 
@@ -116,7 +172,7 @@ onBeforeUnmount(() => {
     transition:
       filter 0.3s,
       transform 0.3s;
-    animation: fade-blur-in 1s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+    animation: fade-blur-in 0.8s cubic-bezier(0.25, 0.46, 0.45, 0.94);
   }
   .gray {
     position: absolute;

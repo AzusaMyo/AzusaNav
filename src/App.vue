@@ -27,9 +27,11 @@
             class="all-controls"
             v-show="status.siteStatus !== 'focus' && status.siteStatus !== 'normal'"
           >
-            <div
+            <button
+              type="button"
               class="change-status"
               :title="status.mainBoxBig ? '收起面板 (Ctrl+↓)' : '展开面板 (Ctrl+↑)'"
+              :aria-label="status.mainBoxBig ? '收起面板' : '展开面板'"
               @click.stop="status.setMainBoxBig(!status.mainBoxBig)"
             >
               <Transition name="fade" mode="out-in">
@@ -38,10 +40,12 @@
                   :key="status.mainBoxBig ? 'packup' : 'unfold'"
                 />
               </Transition>
-            </div>
-            <div
+            </button>
+            <button
+              type="button"
               class="change-status"
               :title="status.siteStatus !== 'set' ? '打开设置 (Ctrl+,)' : '返回首页 (Esc)'"
+              :aria-label="status.siteStatus !== 'set' ? '打开设置' : '返回首页'"
               @click.stop="status.setSiteStatus(status.siteStatus !== 'set' ? 'set' : 'normal')"
             >
               <Transition name="fade" mode="out-in">
@@ -50,7 +54,7 @@
                   :key="status.siteStatus !== 'set' ? 'setting' : 'home'"
                 />
               </Transition>
-            </div>
+            </button>
           </div>
         </Transition>
 
@@ -62,16 +66,20 @@
             @click.stop
           >
             <button
+              type="button"
               class="fab-btn"
               title="主菜单 (右键 / 空格)"
+              aria-label="打开主菜单"
               @click="status.setSiteStatus('box')"
             >
               <SvgIcon iconName="icon-unfold" />
               <span class="fab-label">主菜单</span>
             </button>
             <button
+              type="button"
               class="fab-btn"
               title="设置 (Ctrl+,)"
+              aria-label="打开设置"
               @click="status.setSiteStatus('set')"
             >
               <SvgIcon iconName="icon-setting" />
@@ -127,11 +135,20 @@ const loadComplete = () => {
   });
 };
 
+// 判断事件源是否为输入或交互元素
+const isInteractiveTarget = (target) => {
+  if (!target || !(target instanceof Element)) return false;
+  const tag = target.tagName.toLowerCase();
+  if (["input", "textarea", "select", "button", "a"].includes(tag)) return true;
+  if (target.isContentEditable) return true;
+  if (target.closest(".n-modal, .n-dialog, .n-dropdown")) return true;
+  return false;
+};
+
 // 全局键盘事件（main 内部）
 const mainPressKeyboard = (event) => {
-  const keyCode = event.keyCode;
-  // 回车：聚焦搜索框
-  if (keyCode === 13) {
+  if (event.isComposing || isInteractiveTarget(event.target)) return;
+  if (event.key === "Enter") {
     const mainInput = document.getElementById("main-input");
     status.setSiteStatus("focus");
     mainInput?.focus();
@@ -140,11 +157,11 @@ const mainPressKeyboard = (event) => {
 
 // 全局快捷键（document 级别，不受焦点限制）
 const handleGlobalKeydown = (event) => {
-  // 输入框内不拦截普通键
-  const tag = (event.target?.tagName || "").toLowerCase();
-  const isTyping = tag === "input" || tag === "textarea";
+  if (event.isComposing) return;
+  const target = event.target;
+  const tag = (target?.tagName || "").toLowerCase();
+  const isTyping = tag === "input" || tag === "textarea" || Boolean(target?.isContentEditable);
 
-  // Esc —— 一律回到首页
   if (event.key === "Escape") {
     if (status.engineChangeStatus) {
       status.setEngineChangeStatus(false);
@@ -157,21 +174,18 @@ const handleGlobalKeydown = (event) => {
     return;
   }
 
-  // Ctrl + , —— 打开设置
   if (event.ctrlKey && event.key === ",") {
     event.preventDefault();
     status.setSiteStatus(status.siteStatus === "set" ? "normal" : "set");
     return;
   }
 
-  // Ctrl + B —— 打开主菜单（盒子）
   if (event.ctrlKey && event.key.toLowerCase() === "b") {
     event.preventDefault();
     status.setSiteStatus(status.siteStatus === "box" ? "normal" : "box");
     return;
   }
 
-  // Ctrl + ↑ / ↓ —— 在盒子/设置时展开收起
   if (event.ctrlKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
     if (status.siteStatus === "box" || status.siteStatus === "set") {
       event.preventDefault();
@@ -180,7 +194,6 @@ const handleGlobalKeydown = (event) => {
     return;
   }
 
-  // / —— 聚焦搜索框（输入中不触发）
   if (event.key === "/" && !isTyping) {
     event.preventDefault();
     const mainInput = document.getElementById("main-input");
@@ -189,32 +202,47 @@ const handleGlobalKeydown = (event) => {
     return;
   }
 
-  // 空格 —— 打开主菜单（仅在 normal 状态且未在输入）
-  if (event.code === "Space" && !isTyping && status.siteStatus === "normal") {
+  if (event.code === "Space" && !isInteractiveTarget(target) && status.siteStatus === "normal") {
     event.preventDefault();
     status.setSiteStatus("box");
   }
 };
 
-// 根据主题类别更改
+let colorSchemeQuery = null;
+
 const changeThemeType = (val) => {
-  const htmlElement = document.querySelector("html");
-  const themeType = val === "light" ? "light" : "dark";
+  const htmlElement = document.documentElement;
+  let themeType = "light";
+  if (val === "dark") {
+    themeType = "dark";
+  } else if (val === "auto") {
+    themeType = colorSchemeQuery?.matches ? "dark" : "light";
+  }
   htmlElement.setAttribute("theme", themeType);
 };
 
-// 监听颜色变化
+const handleSystemThemeChange = () => {
+  if (set.themeType === "auto") {
+    changeThemeType("auto");
+  }
+};
+
 watch(
   () => set.themeType,
   (val) => changeThemeType(val),
 );
 
 onMounted(() => {
+  if (window.matchMedia) {
+    colorSchemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    colorSchemeQuery.addEventListener?.("change", handleSystemThemeChange);
+  }
   changeThemeType(set.themeType);
   window.addEventListener("keydown", handleGlobalKeydown);
 });
 
 onBeforeUnmount(() => {
+  colorSchemeQuery?.removeEventListener?.("change", handleSystemThemeChange);
   window.removeEventListener("keydown", handleGlobalKeydown);
 });
 </script>

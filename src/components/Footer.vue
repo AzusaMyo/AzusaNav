@@ -32,9 +32,21 @@
           <span class="slogan">花影斑驳，让起始页也成为风景</span>
         </div>
         <div class="desc">
+          <p class="credit">
+            基于
+            <a
+              href="https://github.com/imsyy/SNav"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="credit-link"
+            >
+              imsyy/SNav
+            </a>
+            二次开发（GPL-3.0）
+          </p>
           <n-space class="link" justify="center">
-            <n-button strong secondary @click="jumpTo('https://github.com/ChuZouQAQ/AzusaNav')">
-              Github
+            <n-button strong secondary @click="jumpTo('https://github.com/AzusaMyo/AzusaNav')">
+              GitHub
             </n-button>
           </n-space>
         </div>
@@ -65,7 +77,7 @@ const jumpTo = (url) => {
   if (set.urlJumpType === "href") {
     window.location.href = url;
   } else if (set.urlJumpType === "open") {
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener,noreferrer");
   }
 };
 </script>
@@ -177,6 +189,19 @@ const jumpTo = (url) => {
   }
   .desc {
     margin-top: 20px;
+    .credit {
+      text-align: center;
+      font-size: 12px;
+      opacity: 0.72;
+      margin-bottom: 14px;
+      .credit-link {
+        color: var(--sakura-300);
+        text-decoration: none;
+        &:hover {
+          text-decoration: underline;
+        }
+      }
+    }
   }
 }
 </style>
